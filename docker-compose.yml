@@ -21,6 +21,8 @@ services:
         condition: service_started
       rustfs:
         condition: service_started
+      ollama:
+        condition: service_started
     restart: unless-stopped
 
   mongodb:
@@ -64,6 +66,14 @@ services:
         condition: service_started
     restart: unless-stopped
 
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+
   mailpit:
     image: axllent/mailpit:latest
     ports:
@@ -82,3 +92,4 @@ volumes:
   rustfs_data:
   rustfs_logs:
   mailpit_data:
+  ollama_data:
