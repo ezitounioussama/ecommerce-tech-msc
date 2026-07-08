@@ -14,4 +14,6 @@ export const env = {
   baseUrl: process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000",
   stripeSecretKey: process.env.STRIPE_SECRET_KEY,
   stripePublishableKey: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY,
+  huggingfaceApiKey: process.env.HUGGINGFACE_API_KEY,
+  huggingfaceModel: process.env.HUGGINGFACE_MODEL || "Qwen/Qwen2.5-7B-Instruct",
 } as const;
