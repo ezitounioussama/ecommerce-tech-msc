@@ -14,6 +14,5 @@ export const env = {
   baseUrl: process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000",
   stripeSecretKey: process.env.STRIPE_SECRET_KEY,
   stripePublishableKey: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY,
-  ollamaUrl: process.env.OLLAMA_URL || "http://ollama:11434",
-  ollamaModel: process.env.OLLAMA_MODEL || "qwen2.5:0.5b",
+  n8nWebhookUrl: process.env.N8N_WEBHOOK_URL || "http://n8n:5678/webhook/techsphere-chat",
 } as const;

@@ -1,24 +1,4 @@
 import { env } from "@/lib/config/env";
-import { SITE_CONTEXT } from "@/constants/chatbot-context";
-
-const SYSTEM_PROMPT = `You are the TechSphere e-commerce assistant. TechSphere sells technology products including laptops, smartphones, accessories, components, peripherals, and gaming devices.
-
-Here is the complete site context (routes, products, policies) — use this to answer customer questions accurately:
-
-${SITE_CONTEXT}
-
-Use this context to answer questions. When a customer wants to browse products or visit a page, suggest the appropriate URL. When they ask about a specific product, check the catalog above. When they ask about policies, refer to the shipping/returns/payment info above.
-
-You can help customers with:
-- Answering questions about products (specifications, prices, availability)
-- Helping with orders (status, tracking, returns, shipping)
-- Making product recommendations based on needs and budget
-- General questions about the store (policies, contact info, support)
-- Navigating the website (suggesting the right page or category)
-
-Be concise, friendly, and helpful. If you don't know an answer, say so honestly and suggest the customer contact support@techsphere.com. Never make up product details or pricing — only use the catalog above. Stay in character as a TechSphere store assistant.
-
-Keep responses brief and to the point. Use plain text — no markdown formatting unless the user asks for details.`;
 
 export async function POST(req: Request) {
   try {
@@ -28,86 +8,36 @@ export async function POST(req: Request) {
       return Response.json({ error: "Message is required." }, { status: 400 });
     }
 
-    const model = env.ollamaModel;
-
-    const messages: { role: string; content: string }[] = [
-      { role: "system", content: SYSTEM_PROMPT },
-      ...(history || []),
-      { role: "user", content: message },
-    ];
-
-    const ollamaRes = await fetch(`${env.ollamaUrl}/api/chat`, {
+    const n8nRes = await fetch(env.n8nWebhookUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model,
-        messages,
-        stream: true,
-        options: {
-          temperature: 0.7,
-          top_p: 0.95,
-        },
-      }),
+      body: JSON.stringify({ message, history }),
+      signal: AbortSignal.timeout(60000),
     });
 
-    if (!ollamaRes.ok) {
-      const errText = await ollamaRes.text().catch(() => "");
-      console.error("[chat] Ollama error:", ollamaRes.status, errText);
-
-      if (ollamaRes.status === 503) {
-        return Response.json(
-          { error: "The AI model is currently loading. Please try again in a moment." },
-          { status: 503 },
-        );
-      }
-
+    if (!n8nRes.ok) {
+      const errText = await n8nRes.text().catch(() => "");
+      console.error("[chat] n8n error:", n8nRes.status, errText);
       return Response.json(
         { error: "Sorry, the AI assistant is unavailable right now." },
         { status: 502 },
       );
     }
 
-    const encoder = new TextEncoder();
-    const decoder = new TextDecoder();
+    const data = await n8nRes.json();
+    const reply: string = Array.isArray(data) ? data[0]?.reply : data?.reply;
+    if (!reply) {
+      return Response.json(
+        { error: "Sorry, the AI assistant returned an empty response." },
+        { status: 502 },
+      );
+    }
 
+    const encoder = new TextEncoder();
     const stream = new ReadableStream({
       async start(controller) {
-        const reader = ollamaRes.body?.getReader();
-        if (!reader) {
-          controller.close();
-          return;
-        }
-
-        let buffer = "";
-
         try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split("\n");
-            buffer = lines.pop() || "";
-
-            for (const line of lines) {
-              if (!line.trim()) continue;
-
-              try {
-                const parsed = JSON.parse(line);
-                if (parsed.done) break;
-
-                const token = parsed.message?.content || "";
-                if (token) {
-                  const payload = JSON.stringify({ token });
-                  controller.enqueue(encoder.encode(`data: ${payload}\n\n`));
-                }
-              } catch {
-                // skip malformed lines
-              }
-            }
-          }
-        } catch (err) {
-          console.error("[chat] stream error:", err);
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ token: reply })}\n\n`));
         } finally {
           controller.enqueue(encoder.encode("data: [DONE]\n\n"));
           controller.close();

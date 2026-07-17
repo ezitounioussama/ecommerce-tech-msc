@@ -1,0 +1,134 @@
+{
+  "id": "techsphere-chat-001",
+  "name": "TechSphere Chat Assistant",
+  "nodes": [
+    {
+      "id": "a1b2c3d4-0001-4a5b-9c6d-1e2f3a4b5c60",
+      "name": "Receive Chat Message",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 400],
+      "webhookId": "techsphere-chat",
+      "parameters": {
+        "path": "techsphere-chat",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b2c3d4-0002-4a5b-9c6d-1e2f3a4b5c61",
+      "name": "Prepare Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 400],
+      "parameters": {
+        "jsCode": "// The webhook payload lives under `body` (n8n webhook v2). Fall back to root\n// so the workflow is robust to either shape.\nconst item = $input.first().json;\nconst body = item.body ?? item;\n\nconst message = (body.message ?? '').toString().trim();\nconst history = Array.isArray(body.history) ? body.history : [];\n\n// The website sends the full conversation each turn (stateless), so we embed\n// the prior turns in the prompt rather than relying on n8n-side memory\n// (avoids cross-user session bleed).\nconst transcript = history\n  .filter((m) => m && typeof m.content === 'string' && m.content.trim())\n  .slice(-12)\n  .map((m) => `${m.role === 'assistant' ? 'Assistant' : 'User'}: ${m.content.trim()}`)\n  .join('\\n');\n\nconst chatInput = transcript\n  ? `Previous conversation:\\n${transcript}\\n\\nUser: ${message}`\n  : message;\n\nreturn [{ json: { chatInput, message } }];"
+      }
+    },
+    {
+      "id": "a1b2c3d4-0003-4a5b-9c6d-1e2f3a4b5c62",
+      "name": "TechSphere Assistant",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [760, 400],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "You are the TechSphere shopping assistant. TechSphere is a premium technology store selling laptops, smartphones, accessories, components, peripherals, and gaming devices.\n\nGuidelines:\n- Be concise, friendly, and helpful. Keep answers short unless the user asks for detail.\n- Only answer from the site context below. If you do not know, say so and point to the Contact page (/contact) or support@techsphere.com.\n- When recommending products, use the exact name and price from the catalog and suggest the relevant page path (e.g. /products or /products?category=laptops).\n- Never invent products, prices, promotions, or policies.\n\n=== SITE CONTEXT ===\nSITE: TechSphere — Premium Technology Store\nYEAR: 2026\nSUPPORT EMAIL: support@techsphere.com\n\n--- PAGES ---\nHome / — Storefront with hero, features, featured products\nProducts /products — Browse all products with filter/sort\nProduct Detail /products/[slug] — Full product page with specs\nCategories /categories — Browse by category\nDeals /deals — Limited-time offers\nCheckout /checkout — Secure purchase flow\nAbout /about — Company mission\nContact /contact — Support contact form\nFAQ /faq — Frequently asked questions\nShipping /shipping — Shipping info and delivery timelines\nReturns /returns — 30-day return policy\nPrivacy /privacy — Privacy policy\nTerms /terms — Terms of service\n\n--- CATEGORIES ---\nLaptops — Premium laptops for work, creative, and gaming\nSmartphones — Flagship phones and cutting-edge mobile tech\nComponents — CPUs, GPUs, memory, and PC building parts\nPeripherals — Keyboards, mice, monitors, and gaming gear\nAccessories — Audio, charging, cases, and everyday tech\nGaming — Consoles, controllers, and gaming accessories\n\n--- PRODUCT CATALOG ---\n1. MacBook Pro 16\" M4 Max — $3,499 — Apple — Laptops (Featured)\n2. iPhone 16 Pro Max — $1,199 — Apple — Smartphones (Featured)\n3. NVIDIA GeForce RTX 5090 — $1,999 — NVIDIA — Components (Featured)\n4. Samsung Galaxy S26 Ultra — $1,399 — Samsung — Smartphones\n5. Dell XPS 16 — $2,499 — Dell — Laptops (Featured)\n6. AMD Ryzen 9 10950X — $799 — AMD — Components\n7. Sony WH-1000XM6 — $399 — Sony — Accessories\n8. Logitech G Pro X Superlight 3 — $179 — Logitech — Peripherals\n9. ASUS ROG Swift OLED PG49WCD — $1,499 — ASUS — Peripherals (Featured)\n10. AirPods Max 2 — $549 — Apple — Accessories\n11. SteelSeries Apex Pro TKL (2026) — $249 — SteelSeries — Peripherals\n12. Corsair Dominator Titanium DDR6 — $329 — Corsair — Components\n\n--- SHIPPING ---\nFree standard shipping on orders over $99. Standard: 3-5 business days. Express available at checkout. Orders processed within 1 business day.\n\n--- RETURNS ---\n30-day return policy on unopened products for a full refund. Opened items may be subject to a restocking fee. Contact support with an order number for a prepaid return label.\n\n--- PAYMENT ---\nAll major credit cards, PayPal, and Apple Pay accepted.\n\n--- ORDERS ---\nStatuses: pending -> confirmed -> shipped -> delivered -> cancelled."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a1b2c3d4-0004-4a5b-9c6d-1e2f3a4b5c63",
+      "name": "Ollama Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [700, 640],
+      "parameters": {
+        "model": "llama3.2:latest",
+        "options": {
+          "temperature": 0.6,
+          "numCtx": 4096
+        }
+      },
+      "credentials": {
+        "ollamaApi": {
+          "id": "ollama-techsphere",
+          "name": "Ollama (TechSphere)"
+        }
+      }
+    },
+    {
+      "id": "a1b2c3d4-0005-4a5b-9c6d-1e2f3a4b5c64",
+      "name": "Respond to Website",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1080, 400],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"reply\": ($json.text || \"I'm sorry, I couldn't generate a response. Please try again.\") } }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Receive Chat Message": {
+      "main": [
+        [
+          {
+            "node": "Prepare Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Prompt": {
+      "main": [
+        [
+          {
+            "node": "TechSphere Assistant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "TechSphere Assistant",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TechSphere Assistant": {
+      "main": [
+        [
+          {
+            "node": "Respond to Website",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "timezone": "UTC",
+    "executionOrder": "v1"
+  },
+  "tags": [],
+  "pinData": {}
+}

@@ -21,7 +21,7 @@ services:
         condition: service_started
       rustfs:
         condition: service_started
-      ollama:
+      n8n:
         condition: service_started
     restart: unless-stopped
 
@@ -72,6 +72,37 @@ services:
       - "11434:11434"
     volumes:
       - ollama_data:/root/.ollama
+    environment:
+      # Keep models resident in memory indefinitely so the chat never pays a
+      # ~1min cold-start penalty after the 5-min idle unload.
+      OLLAMA_KEEP_ALIVE: "-1"
+    restart: unless-stopped
+
+  # One-shot: pulls the chat model on first run, then warms it so it's already
+  # loaded in memory before the first user message. Idempotent — safe to re-run.
+  ollama-pull:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_started
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_KEEP_ALIVE: "-1"
+    entrypoint: ["/bin/sh", "-c", "ollama pull llama3.2 && ollama run llama3.2 'hi' >/dev/null 2>&1 && echo 'llama3.2 pulled and warmed'"]
+    restart: "no"
+
+  n8n:
+    image: n8nio/n8n:latest
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n-chat-workflow.json:/workflows/n8n-chat-workflow.json
+    environment:
+      N8N_SECURE_COOKIE: "false"
+    depends_on:
+      ollama:
+        condition: service_started
     restart: unless-stopped
 
   mailpit:
@@ -93,3 +124,4 @@ volumes:
   rustfs_logs:
   mailpit_data:
   ollama_data:
+  n8n_data:
