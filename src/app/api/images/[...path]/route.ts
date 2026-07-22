@@ -12,9 +12,12 @@ export async function GET(
     return new Response(null, { status: 404 });
   }
 
-  return new Response(result.data.buffer as ArrayBuffer, {
+  // Copy into a fresh Uint8Array so we serve exactly the image bytes — not the
+  // Buffer's larger pooled ArrayBuffer.
+  return new Response(new Uint8Array(result.data), {
     headers: {
       "Content-Type": result.contentType,
+      "Content-Length": String(result.data.byteLength),
       "Cache-Control": "public, max-age=31536000, immutable",
     },
   });

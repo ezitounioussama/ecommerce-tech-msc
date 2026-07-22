@@ -1,40 +1,37 @@
 import type { Readable } from "node:stream";
+import { createRequire } from "node:module";
 
 const RUSTFS_URL = process.env.RUSTFS_URL || "http://localhost:9000";
 const RUSTFS_ACCESS_KEY = process.env.RUSTFS_ACCESS_KEY || "rustfsadmin";
 const RUSTFS_SECRET_KEY = process.env.RUSTFS_SECRET_KEY || "rustfsadmin";
+const RUSTFS_REGION = process.env.RUSTFS_REGION || "us-east-1";
+// Self-hosted RustFS/MinIO need path-style; managed S3 (Railway buckets, R2) use virtual-host.
+const RUSTFS_FORCE_PATH_STYLE = process.env.RUSTFS_FORCE_PATH_STYLE !== "false";
 
-const BUCKET = "msc-storage";
+const BUCKET = process.env.RUSTFS_BUCKET || "msc-storage";
 
-let s3Module: Awaited<ReturnType<typeof loadS3>> | null = null;
-
-async function loadS3() {
-  return eval(`import("@aws-sdk/client-s3")`);
-}
-
-async function getS3Module() {
-  if (!s3Module) {
-    s3Module = await loadS3();
-  }
-  return s3Module;
-}
+// Load via createRequire (not eval-import) so Next.js file-tracing detects the
+// dependency and copies it into the standalone output. Matches the mongodb pattern.
+const require = createRequire(import.meta.url);
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const s3 = require("@aws-sdk/client-s3") as typeof import("@aws-sdk/client-s3");
 
 async function createClient() {
-  const { S3Client } = await getS3Module();
+  const { S3Client } = s3;
   return new S3Client({
     endpoint: RUSTFS_URL,
-    region: "us-east-1",
+    region: RUSTFS_REGION,
     credentials: {
       accessKeyId: RUSTFS_ACCESS_KEY,
       secretAccessKey: RUSTFS_SECRET_KEY,
     },
-    forcePathStyle: true,
+    forcePathStyle: RUSTFS_FORCE_PATH_STYLE,
   });
 }
 
 export async function ensureBucket(): Promise<void> {
   const client = await createClient();
-  const { CreateBucketCommand } = await getS3Module();
+  const { CreateBucketCommand } = s3;
   try {
     await client.send(new CreateBucketCommand({ Bucket: BUCKET }));
   } catch {
@@ -52,7 +49,7 @@ export async function uploadImage(
   folder = PUBLIC_IMAGES_PREFIX,
 ): Promise<string> {
   const client = await createClient();
-  const { PutObjectCommand } = await getS3Module();
+  const { PutObjectCommand } = s3;
   await client.send(
     new PutObjectCommand({
       Bucket: BUCKET,
@@ -66,7 +63,7 @@ export async function uploadImage(
 
 export async function deleteImage(proxyUrl: string): Promise<void> {
   const client = await createClient();
-  const { DeleteObjectCommand } = await getS3Module();
+  const { DeleteObjectCommand } = s3;
   const key = proxyUrl.replace("/api/images/", "");
   await client.send(
     new DeleteObjectCommand({
@@ -80,7 +77,7 @@ export async function getImage(
   key: string,
 ): Promise<{ data: Buffer; contentType: string } | null> {
   const client = await createClient();
-  const { GetObjectCommand } = await getS3Module();
+  const { GetObjectCommand } = s3;
   try {
     const result = await client.send(
       new GetObjectCommand({
