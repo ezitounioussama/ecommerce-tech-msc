@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { getProductsCollection } from "@/lib/mongodb/collections";
 
 export async function GET() {
@@ -37,6 +38,7 @@ export async function POST(req: NextRequest) {
     };
 
     await col.insertOne(doc);
+    revalidateTag("products", "max");
     return NextResponse.json(doc, { status: 201 });
   } catch (error) {
     console.error("POST /api/products error:", error);

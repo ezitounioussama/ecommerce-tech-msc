@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { getCategoriesCollection } from "@/lib/mongodb/collections";
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -17,6 +18,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     const updated = await col.findOne({ _id: id });
+    revalidateTag("categories", "max");
     return NextResponse.json(updated);
   } catch (error) {
     console.error("PUT /api/categories/[id] error:", error);
@@ -35,6 +37,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: "Category not found" }, { status: 404 });
     }
 
+    revalidateTag("categories", "max");
     return NextResponse.json({ message: "Category deleted" });
   } catch (error) {
     console.error("DELETE /api/categories/[id] error:", error);

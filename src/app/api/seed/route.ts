@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { getProductsCollection, getCategoriesCollection } from "@/lib/mongodb/collections";
 import { MOCK_PRODUCTS } from "@/constants/products";
 import { MOCK_CATEGORIES } from "@/constants/categories";
@@ -33,6 +34,9 @@ export async function POST() {
     }));
     await productsCol.insertMany(products);
 
+    revalidateTag("products", "max");
+    revalidateTag("categories", "max");
+
     return NextResponse.json({
       message: "Database seeded successfully",
       categories: categories.length,
@@ -51,6 +55,9 @@ export async function DELETE() {
 
     const deletedCategories = await categoriesCol.deleteMany({});
     const deletedProducts = await productsCol.deleteMany({});
+
+    revalidateTag("products", "max");
+    revalidateTag("categories", "max");
 
     return NextResponse.json({
       message: "Database cleared",

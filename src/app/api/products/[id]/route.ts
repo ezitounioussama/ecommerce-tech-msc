@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { getProductsCollection } from "@/lib/mongodb/collections";
 import { deleteImage } from "@/lib/rustfs/s3-server";
 
@@ -34,6 +35,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     const updated = await col.findOne({ _id: id });
+    revalidateTag("products", "max");
     return NextResponse.json(updated);
   } catch (error) {
     console.error("PUT /api/products/[id] error:", error);
@@ -56,6 +58,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     }
 
     await col.deleteOne({ _id: id });
+    revalidateTag("products", "max");
 
     return NextResponse.json({ message: "Product deleted" });
   } catch (error) {
