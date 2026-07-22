@@ -1,13 +1,13 @@
 import { env } from "@/lib/config/env";
 import { SITE_CONTEXT } from "@/constants/chatbot-context";
 
+const HF_BASE = "https://router.huggingface.co";
+
 const SYSTEM_PROMPT = `You are the TechSphere e-commerce assistant. TechSphere sells technology products including laptops, smartphones, accessories, components, peripherals, and gaming devices.
 
 Here is the complete site context (routes, products, policies) — use this to answer customer questions accurately:
 
 ${SITE_CONTEXT}
-
-Use this context to answer questions. When a customer wants to browse products or visit a page, suggest the appropriate URL. When they ask about a specific product, check the catalog above. When they ask about policies, refer to the shipping/returns/payment info above.
 
 You can help customers with:
 - Answering questions about products (specifications, prices, availability)
@@ -22,13 +22,21 @@ Keep responses brief and to the point. Use plain text — no markdown formatting
 
 export async function POST(req: Request) {
   try {
+    const apiKey = env.huggingfaceApiKey;
+    if (!apiKey) {
+      return Response.json(
+        { error: "Chatbot is not configured. Please set HUGGINGFACE_API_KEY." },
+        { status: 503 },
+      );
+    }
+
     const { message, history } = await req.json();
 
     if (!message || typeof message !== "string") {
       return Response.json({ error: "Message is required." }, { status: 400 });
     }
 
-    const model = env.ollamaModel;
+    const model = env.huggingfaceModel;
 
     const messages: { role: string; content: string }[] = [
       { role: "system", content: SYSTEM_PROMPT },
@@ -36,25 +44,27 @@ export async function POST(req: Request) {
       { role: "user", content: message },
     ];
 
-    const ollamaRes = await fetch(`${env.ollamaUrl}/api/chat`, {
+    const hfRes = await fetch(`${HF_BASE}/v1/chat/completions`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({
         model,
         messages,
         stream: true,
-        options: {
-          temperature: 0.7,
-          top_p: 0.95,
-        },
+        max_tokens: 600,
+        temperature: 0.7,
+        top_p: 0.95,
       }),
     });
 
-    if (!ollamaRes.ok) {
-      const errText = await ollamaRes.text().catch(() => "");
-      console.error("[chat] Ollama error:", ollamaRes.status, errText);
+    if (!hfRes.ok) {
+      const errText = await hfRes.text().catch(() => "");
+      console.error("[chat] HF API error:", hfRes.status, errText);
 
-      if (ollamaRes.status === 503) {
+      if (hfRes.status === 503) {
         return Response.json(
           { error: "The AI model is currently loading. Please try again in a moment." },
           { status: 503 },
@@ -72,7 +82,7 @@ export async function POST(req: Request) {
 
     const stream = new ReadableStream({
       async start(controller) {
-        const reader = ollamaRes.body?.getReader();
+        const reader = hfRes.body?.getReader();
         if (!reader) {
           controller.close();
           return;
@@ -90,13 +100,16 @@ export async function POST(req: Request) {
             buffer = lines.pop() || "";
 
             for (const line of lines) {
-              if (!line.trim()) continue;
+              if (!line.startsWith("data:")) continue;
+              const jsonStr = line.slice(5).trim();
+              if (!jsonStr || jsonStr === "[DONE]") continue;
 
               try {
-                const parsed = JSON.parse(line);
-                if (parsed.done) break;
-
-                const token = parsed.message?.content || "";
+                const parsed = JSON.parse(jsonStr);
+                const token =
+                  parsed.choices?.[0]?.delta?.content ||
+                  parsed.token?.text ||
+                  "";
                 if (token) {
                   const payload = JSON.stringify({ token });
                   controller.enqueue(encoder.encode(`data: ${payload}\n\n`));
