@@ -7,18 +7,20 @@ const { MongoClient } = require("mongodb") as {
   MongoClient: typeof MongoClientType;
 };
 
-const MONGODB_URI: string = process.env.MONGODB_URI ?? "";
-
-if (!MONGODB_URI) {
-  throw new Error("MONGODB_URI environment variable is not defined");
-}
-
 let client: MongoClientType | null = null;
 let clientPromise: Promise<MongoClientType>;
 
 async function connect(): Promise<MongoClientType> {
   if (client) return client;
-  client = new MongoClient(MONGODB_URI);
+
+  // Read + validate at connect time (not module load) so importing this file
+  // during `next build` doesn't crash when MONGODB_URI is absent.
+  const uri = process.env.MONGODB_URI;
+  if (!uri) {
+    throw new Error("MONGODB_URI environment variable is not defined");
+  }
+
+  client = new MongoClient(uri);
   clientPromise = client.connect();
   return clientPromise;
 }
