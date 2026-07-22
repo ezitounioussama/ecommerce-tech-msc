@@ -5,8 +5,7 @@ RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends unzip &
 FROM base AS deps
 WORKDIR /app
 COPY package.json bun.lock ./
-RUN     --mount=type=cache,target=/root/.bun/install/cache \
-    npm install -g bun && \
+RUN npm install -g bun && \
     bun install --frozen-lockfile
 
 # ── dev ──────────────────────────────────────
@@ -41,6 +40,21 @@ ENV NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL=$NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL
 
 ARG NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL
 ENV NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL=$NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL
+
+# Client-side public keys — must be inlined at build time (NEXT_PUBLIC_*).
+ARG NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+ENV NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=$NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+
+ARG NEXT_PUBLIC_PLUNK_PUBLIC_KEY
+ENV NEXT_PUBLIC_PLUNK_PUBLIC_KEY=$NEXT_PUBLIC_PLUNK_PUBLIC_KEY
+
+ARG NEXT_PUBLIC_BASE_URL
+ENV NEXT_PUBLIC_BASE_URL=$NEXT_PUBLIC_BASE_URL
+
+# Build-time DB access so `use cache` data pages can prerender. Builder-stage
+# only — never copied into the final `runner` image, so it does not leak.
+ARG MONGODB_URI
+ENV MONGODB_URI=$MONGODB_URI
 
 RUN npx next build
 
